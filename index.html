@@ -813,6 +813,13 @@
     .toast.info { background: #4338ca; border-left-color: #1e1b4b; }
     @keyframes slideUp { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 
+    .edit-banner {
+      background: #fef3c7; border-bottom: 1px solid #fcd34d; color: #92400e;
+      padding: 6px 10px; font-size: 11.5px; font-weight: 800;
+      display: none; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
+    }
+    .edit-banner.show { display: flex; }
+    .rel-time { font-size: 10px; color: var(--text-muted); font-weight: 600; display: block; }
     #print-receipt { display: none; }
     @media print {
       html, body { height: auto !important; overflow: visible !important; background: #ffffff !important; }
@@ -877,14 +884,17 @@
         <button type="button" class="nav-btn" data-panel="returns" onclick="switchPanel('returns')" title="Return Item Billing">
           <span class="nav-icon">↩️</span><span class="nav-text">Return Billing</span><span class="nav-short">Return</span>
         </button>
-        <button type="button" class="nav-btn" data-panel="suppliers" onclick="switchPanel('suppliers')" title="Supplier Khata">
-          <span class="nav-icon">🤝</span><span class="nav-text">Supplier Khata</span><span class="nav-short">Khata</span>
+        <button type="button" class="nav-btn" data-panel="suppliers" onclick="switchPanel('suppliers')" title="Supplier Ledger">
+          <span class="nav-icon">🤝</span><span class="nav-text">Supplier Ledger</span><span class="nav-short">Ledger</span>
         </button>
         <button type="button" class="nav-btn" data-panel="reports" onclick="switchPanel('reports')" title="Reports & Daily Expenses">
           <span class="nav-icon">📊</span><span class="nav-text">Reports &amp; Expenses</span><span class="nav-short">Report</span>
         </button>
-        <button type="button" class="nav-btn" data-panel="rojmel" onclick="switchPanel('rojmel')" title="Daily Ledger (Rojmel)">
-          <span class="nav-icon">📒</span><span class="nav-text">Daily Ledger</span><span class="nav-short">Rojmel</span>
+        <button type="button" class="nav-btn" data-panel="rojmel" onclick="switchPanel('rojmel')" title="Daily Cashbook">
+          <span class="nav-icon">📒</span><span class="nav-text">Daily Cashbook</span><span class="nav-short">Cash</span>
+        </button>
+        <button type="button" class="nav-btn" data-panel="trash" onclick="switchPanel('trash')" title="Trash (30-Day Recycle Bin)">
+          <span class="nav-icon">🗑️</span><span class="nav-text">Trash</span><span class="nav-short">Trash</span>
         </button>
         <button type="button" class="nav-btn" data-panel="settings" onclick="switchPanel('settings')" title="Settings & Sync">
           <span class="nav-icon">⚙️</span><span class="nav-text">Settings &amp; Sync</span><span class="nav-short">Sync</span>
@@ -946,10 +956,14 @@
             <aside id="pos-cart-panel" aria-label="Current Bill">
               <div class="cart-head">
                 <div class="cart-head-left">
-                  <h2>Current Bill</h2>
+                  <h2 id="cart-title-text">Current Bill</h2>
                   <span id="cart-count-pill" class="cart-pill">0 items</span>
                 </div>
                 <button type="button" class="cart-clr" onclick="confirmClearCart()">Clear</button>
+              </div>
+              <div id="edit-bill-banner" class="edit-banner">
+                <span id="edit-bill-label">✏️ Editing Bill</span>
+                <button type="button" class="btn btn-outline" style="padding:2px 7px;font-size:10.5px;" onclick="cancelEditBill()">Cancel Edit</button>
               </div>
 
               <div id="cart-items"></div>
@@ -988,7 +1002,7 @@
                   <button type="button" class="chk-btn chk-wa" onclick="checkoutBill('whatsapp')">💬 Save &amp; WhatsApp</button>
                   <button type="button" class="chk-btn chk-pdf" onclick="checkoutBill('pdf')">📄 Save &amp; PDF</button>
                   <button type="button" class="chk-btn chk-print" onclick="checkoutBill('print')">🖨️ Save &amp; Print</button>
-                  <button type="button" class="chk-btn chk-save" onclick="checkoutBill('save')">✅ Complete Bill</button>
+                  <button type="button" id="btn-chk-save" class="chk-btn chk-save" onclick="checkoutBill('save')">✅ Complete Bill</button>
                 </div>
               </div>
             </aside>
@@ -1008,6 +1022,8 @@
               <button type="button" class="btn btn-emerald" onclick="openCsvModal()">📊 Bulk CSV Import</button>
               <button type="button" class="btn btn-outline" onclick="downloadCsvTemplate()">⬇ CSV Template</button>
               <button type="button" class="btn btn-outline" onclick="exportInventoryCSV()">⬆ Export CSV</button>
+              <button type="button" class="btn btn-outline" style="color:var(--red);" onclick="shareLowStockWA()">💬 Low-Stock WA</button>
+              <button type="button" class="btn btn-outline" style="color:var(--emerald-dark);" onclick="openCatalogWaModal()">💬 Price List WA</button>
               <button type="button" id="inv-clear-sample-btn" class="btn btn-amber" onclick="confirmClearSampleData()">Clear Sample Data</button>
               <button type="button" class="btn btn-primary" onclick="openProductModal()">+ Add Item</button>
             </div>
@@ -1021,7 +1037,7 @@
           </div>
 
           <div class="toolbar">
-            <input type="text" id="inv-search" class="inp" style="flex:1;min-width:180px;" oninput="renderInventory()" placeholder="Search Item Name, Brand, or Barcode..." />
+            <input type="text" id="inv-search" class="inp" style="flex:1;min-width:180px;" oninput="debouncedRenderInventory()" placeholder="Smart Search (e.g. sun 50ml, nay 20l, barcode)..." />
             <select id="inv-stock-filter" class="inp" onchange="renderInventory()">
               <option value="all">All Stock</option>
               <option value="low">Low Stock Only</option>
@@ -1072,7 +1088,7 @@
           </div>
 
           <div class="toolbar">
-            <input type="text" id="sales-search" class="inp" style="flex:1;min-width:180px;" oninput="renderSales()" placeholder="Search Bill No, Customer Name, or Mobile..." />
+            <input type="text" id="sales-search" class="inp" style="flex:1;min-width:180px;" oninput="debouncedRenderSales()" placeholder="Search Bill No, Customer Name, or Mobile..." />
             <button type="button" id="sales-btn-all" class="btn btn-dark" onclick="setSalesDateMode('all')">All Dates</button>
             <button type="button" id="sales-btn-today" class="btn btn-outline" onclick="setSalesDateMode('today')">Today</button>
             <input type="date" id="sales-date" class="inp" onchange="setSalesDateMode('custom')" />
@@ -1163,7 +1179,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Date</th><th>Ref Bill</th><th>Items</th><th>Mode</th><th>Reason</th><th class="text-right">Refund</th></tr></thead>
+                <thead><tr><th>Date</th><th>Ref Bill</th><th>Items</th><th>Mode</th><th>Reason</th><th class="text-right">Refund</th><th class="text-right">Share</th></tr></thead>
                 <tbody id="returns-tbody"></tbody>
               </table>
             </div>
@@ -1176,8 +1192,8 @@
         <section id="panel-suppliers" class="module-panel">
           <div class="mod-head">
             <div>
-              <h2>Supplier Khata</h2>
-              <p>Track Total Business Done, Total Paid, and Remaining Payable per supplier.</p>
+              <h2>Supplier Ledger</h2>
+              <p>Track Total Business Done, Total Paid, Remaining Payable, Statements &amp; Purchase Orders.</p>
             </div>
             <button type="button" class="btn btn-primary" onclick="openSupplierModal()">+ Add Supplier</button>
           </div>
@@ -1203,7 +1219,10 @@
                     <div id="sup-view-meta" style="font-size:11px;color:#94a3b8;"></div>
                   </div>
                   <div class="btn-row">
-                    <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="editSelectedSupplier()">Edit</button>
+                    <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;color:#0f172a;" onclick="editSelectedSupplier()">Edit</button>
+                    <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;color:#047857;" onclick="shareSupplierStatementWA()">💬 Statement</button>
+                    <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;color:#4338ca;" onclick="downloadSupplierStatementPDF()">📄 PDF</button>
+                    <button type="button" class="btn btn-amber" style="padding:4px 8px;font-size:11px;" onclick="openPoModal()">📦 Send Order</button>
                     <button type="button" class="btn btn-primary" onclick="openSupTxModal('purchase')">+ Purchase Bill</button>
                     <button type="button" class="btn btn-emerald" onclick="openSupTxModal('payment')">+ Payment Made</button>
                   </div>
@@ -1215,7 +1234,7 @@
                 </div>
                 <div class="table-wrap">
                   <table>
-                    <thead><tr><th>Date</th><th>Details</th><th class="text-right">Amount</th><th class="text-right">Action</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Details</th><th class="text-right">Amount</th><th class="text-right">Balance</th><th class="text-right">Action</th></tr></thead>
                     <tbody id="sup-tx-tbody"></tbody>
                   </table>
                 </div>
@@ -1291,11 +1310,12 @@
         <section id="panel-rojmel" class="module-panel">
           <div class="mod-head">
             <div>
-              <h2>Daily Ledger (Rojmel)</h2>
+              <h2>Daily Cashbook</h2>
               <p>Tally counter Cash Box &amp; UPI balance at closing time.</p>
             </div>
             <div class="btn-row">
               <input type="date" id="rojmel-date" class="inp" style="font-weight:700;" onchange="renderRojmel()" />
+              <button type="button" class="btn btn-emerald" onclick="shareDailySummaryWA()">💬 WhatsApp EOD Summary</button>
               <button type="button" class="btn btn-outline" onclick="carryForwardYesterday()">Carry Forward Yesterday's Closing</button>
             </div>
           </div>
@@ -1311,7 +1331,7 @@
           <div class="card">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Rojmel Head</th><th class="text-right">Cash (₹)</th><th class="text-right">UPI (₹)</th><th class="text-right">Total (₹)</th></tr></thead>
+                <thead><tr><th>Cashbook Head</th><th class="text-right">Cash (₹)</th><th class="text-right">UPI (₹)</th><th class="text-right">Total (₹)</th></tr></thead>
                 <tbody id="rojmel-summary-tbody"></tbody>
               </table>
             </div>
@@ -1323,6 +1343,38 @@
               <table>
                 <thead><tr><th>Type</th><th>Description</th><th>Mode</th><th class="text-right">Amount</th></tr></thead>
                 <tbody id="rojmel-tx-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             MODULE 7B: TRASH / 30-DAY RECYCLE BIN
+        ================================================================= -->
+        <section id="panel-trash" class="module-panel">
+          <div class="mod-head">
+            <div>
+              <h2>Trash &amp; Recycle Bin</h2>
+              <p>Deleted bills, products, expenses, and ledger entries stay here for 30 days before permanent deletion.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-danger-soft" style="padding:7px 12px;font-size:11.5px;" onclick="confirmEmptyTrash()">🗑️ Empty Trash</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Item / Details</th>
+                    <th>Deleted</th>
+                    <th class="text-center">Auto-Purge</th>
+                    <th class="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="trash-tbody"></tbody>
               </table>
             </div>
           </div>
@@ -1593,6 +1645,85 @@
   </div>
 
   <!-- =========================================================================
+       MODAL: CREATE & SEND PURCHASE ORDER (PO)
+  ========================================================================= -->
+  <div id="po-modal" class="modal-backdrop">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="po-modal-title">Create Purchase Order</h3>
+        <button type="button" onclick="closeModal('po-modal')" style="font-weight:800;font-size:15px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center;">
+          <input type="text" id="po-search" class="inp" style="flex:1;min-width:160px;" oninput="renderPoProductList()" placeholder="Smart search item (e.g. sun 50ml)..." />
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="po-low-only" checked onchange="renderPoProductList()" /> Low/Zero Stock Only
+          </label>
+        </div>
+        <div class="table-wrap" style="max-height:210px;border:1px solid var(--border);border-radius:8px;">
+          <table>
+            <thead><tr><th>Item</th><th>Brand</th><th class="text-center">In Stock</th><th class="text-center">Order Qty</th></tr></thead>
+            <tbody id="po-items-tbody"></tbody>
+          </table>
+        </div>
+        <div class="field">
+          <label>Order Note / Delivery Instructions (Optional)</label>
+          <input type="text" id="po-note" placeholder="e.g. Please dispatch by Friday" />
+        </div>
+        <div id="po-selected-summary" style="font-size:11.5px;font-weight:800;color:var(--indigo);">0 items selected</div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="clearPoSelections()">Clear Selection</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" onclick="sendPurchaseOrder('pdf')">📄 Download PO PDF</button>
+          <button type="button" class="btn btn-emerald" onclick="sendPurchaseOrder('whatsapp')">💬 Send PO on WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: SHARE BRAND PRICE LIST ON WHATSAPP
+  ========================================================================= -->
+  <div id="catalog-wa-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <h3>Share Price List on WhatsApp</h3>
+        <button type="button" onclick="closeModal('catalog-wa-modal')" style="font-weight:800;font-size:15px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Select Brand</label>
+          <select id="cat-wa-brand">
+            <option value="All">All Brands</option>
+            <option value="Nayasa">Nayasa</option>
+            <option value="Joyo">Joyo</option>
+            <option value="Nakoda">Nakoda</option>
+            <option value="Samruddhi">Samruddhi</option>
+            <option value="National">National</option>
+            <option value="Balaji">Balaji</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Rate Tier</label>
+          <select id="cat-wa-tier">
+            <option value="retail">Retail Rates</option>
+            <option value="wholesale">Wholesale Rates</option>
+          </select>
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;">
+          <input type="checkbox" id="cat-wa-instock" checked /> In-Stock Items Only
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" onclick="closeModal('catalog-wa-modal')">Cancel</button>
+        <button type="button" class="btn btn-emerald" onclick="shareBrandCatalogWA()">💬 Send on WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
        MODAL: CUSTOM CONFIRMATION (NO browser alert()/confirm())
   ========================================================================= -->
   <div id="confirm-modal" class="modal-backdrop">
@@ -1652,6 +1783,7 @@
       suppliers: [],
       supplierTxns: [],
       rojmel: [],
+      trash: [],
       settings: { ...DEFAULT_SETTINGS },
       meta: { lastUpdated: 0 }
     };
@@ -1663,12 +1795,16 @@
     let paymentMode = 'Cash';
     let cart = [];
     let cartDiscount = 0;
+    let editingInvoiceId = null;
     let salesDateMode = 'all'; // default: show ALL saved invoices
+    let salesShowAll = false;
     let selectedSupplierId = null;
     let reportRange = 'today';
     let confirmAction = null;
     let csvParsed = [];
     let manualRailOverride = null;
+    let invKpiCache = { key: '', count: 0, cost: 0, retail: 0, low: 0, hasSample: false };
+    let poSelectedQtys = {};
 
     // Cloud Sync State
     let syncCfg = { enabled: false, url: '', code: '' };
@@ -1680,9 +1816,10 @@
       inventory: 'Inventory & Stock',
       sales: 'Sales & Invoices',
       returns: 'Return Item Billing',
-      suppliers: 'Supplier Khata',
+      suppliers: 'Supplier Ledger',
       reports: 'Reports & Daily Expenses',
-      rojmel: 'Daily Ledger (Rojmel)',
+      rojmel: 'Daily Cashbook',
+      trash: 'Trash (30-Day Recycle Bin)',
       settings: 'Settings & Sync'
     };
 
@@ -1827,6 +1964,7 @@
           suppliers: Array.isArray(chosen.suppliers) ? chosen.suppliers : [],
           supplierTxns: Array.isArray(chosen.supplierTxns) ? chosen.supplierTxns : [],
           rojmel: Array.isArray(chosen.rojmel) ? chosen.rojmel : [],
+          trash: Array.isArray(chosen.trash) ? chosen.trash : [],
           settings: { ...DEFAULT_SETTINGS, ...(chosen.settings || {}) },
           meta: { lastUpdated: chosen.meta?.lastUpdated || Date.now() }
         };
@@ -1895,11 +2033,11 @@
       }
     }
 
-    function getSyncEndpoint() {
+    function getSyncEndpoint(subpath = '') {
       const base = (syncCfg.url || '').trim().replace(/\/+$/, '');
       const code = (syncCfg.code || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
       if (!base || !code) return null;
-      return `${base}/anjani_pos/${code}.json`;
+      return subpath ? `${base}/anjani_pos/${code}/${subpath}.json` : `${base}/anjani_pos/${code}.json`;
     }
 
     async function toggleAutoSync() {
@@ -1972,18 +2110,21 @@
       if (manual) updateSyncBadges('syncing');
 
       try {
-        const res = await fetch(ep, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const remote = await res.json();
+        const tsEp = getSyncEndpoint('meta/lastUpdated');
+        const tsRes = await fetch(tsEp, { cache: 'no-store' });
+        if (!tsRes.ok) throw new Error('HTTP ' + tsRes.status);
+        const remoteTsVal = await tsRes.json();
+        const rTs = Number(remoteTsVal || 0);
+        const lTs = Number(state.meta?.lastUpdated || 0);
 
-        if (!remote || typeof remote !== 'object') {
+        if (!rTs) {
           await pushToFirebase();
           if (manual) showToast('Connected & uploaded local data to Cloud!');
-        } else {
-          const rTs = Number(remote.meta?.lastUpdated || 0);
-          const lTs = Number(state.meta?.lastUpdated || 0);
-
-          if (rTs > lTs) {
+        } else if (rTs > lTs) {
+          const res = await fetch(ep, { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const remote = await res.json();
+          if (remote && typeof remote === 'object') {
             state = {
               products: Array.isArray(remote.products) ? remote.products : [],
               invoices: Array.isArray(remote.invoices) ? remote.invoices : [],
@@ -1992,18 +2133,20 @@
               suppliers: Array.isArray(remote.suppliers) ? remote.suppliers : [],
               supplierTxns: Array.isArray(remote.supplierTxns) ? remote.supplierTxns : [],
               rojmel: Array.isArray(remote.rojmel) ? remote.rojmel : [],
+              trash: Array.isArray(remote.trash) ? remote.trash : [],
               settings: { ...DEFAULT_SETTINGS, ...(remote.settings || {}) },
               meta: { lastUpdated: rTs }
             };
+            invKpiCache.key = '';
             await persistState(false);
             refreshActivePanel();
             if (manual) showToast('Pulled latest updates from Cloud!');
-          } else if (lTs > rTs) {
-            await pushToFirebase();
-            if (manual) showToast('Pushed local changes to Cloud!');
-          } else if (manual) {
-            showToast('Already up to date!');
           }
+        } else if (lTs > rTs) {
+          await pushToFirebase();
+          if (manual) showToast('Pushed local changes to Cloud!');
+        } else if (manual) {
+          showToast('Already up to date!');
         }
         updateSyncBadges('synced');
         document.getElementById('sync-last-msg').textContent = `Last synced: ${new Date().toLocaleTimeString('en-IN')}`;
@@ -2032,6 +2175,43 @@
       day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
     });
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    function normalizeSearchText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/(\d+)\s+(ml|l|ltr|gm|g|kg|pc|pcs|in|inch)\b/g, '$1$2')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
+
+    function matchesSmartQuery(product, rawQuery) {
+      const q = normalizeSearchText(rawQuery);
+      if (!q) return true;
+      const hay = normalizeSearchText(`${product.name || ''} ${product.brand || ''} ${product.category || ''} ${product.barcode || ''}`);
+      const tokens = q.split(' ').filter(Boolean);
+      return tokens.every((t) => hay.includes(t));
+    }
+
+    function relativeDaysLabel(dateStr) {
+      if (!dateStr) return '';
+      const today = new Date(todayISO() + 'T00:00:00');
+      const target = new Date(dateStr + 'T00:00:00');
+      if (isNaN(target.getTime())) return '';
+      const diff = Math.round((today - target) / (1000 * 60 * 60 * 24));
+      if (diff === 0) return 'Today';
+      if (diff === 1) return 'Yesterday';
+      if (diff > 1) return `${diff} days ago`;
+      return `In ${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'}`;
+    }
+
+    function openWhatsAppUrl(phone, text) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      const waNum = digits.length === 10 ? `91${digits}` : digits;
+      const url = waNum
+        ? `https://wa.me/${waNum}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank');
+    }
     const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
     function showToast(msg, type = 'success') {
@@ -2076,6 +2256,7 @@
       if (activePanel === 'suppliers') renderSuppliers();
       if (activePanel === 'reports') renderReports();
       if (activePanel === 'rojmel') renderRojmel();
+      if (activePanel === 'trash') renderTrash();
     }
 
     // =========================================================================
@@ -2110,12 +2291,14 @@
       inp.focus();
     }
 
+    let posSearchTimer = null;
     function setupPosSearch() {
       const inp = document.getElementById('pos-search');
       const clr = document.getElementById('pos-search-clr');
       inp.addEventListener('input', () => {
         clr.style.display = inp.value ? 'block' : 'none';
-        renderPosGrid();
+        clearTimeout(posSearchTimer);
+        posSearchTimer = setTimeout(() => renderPosGrid(), 120);
       });
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -2140,15 +2323,16 @@
     }
 
     function getFilteredProducts() {
-      const q = (document.getElementById('pos-search').value || '').trim().toLowerCase();
+      const q = (document.getElementById('pos-search').value || '').trim();
       return state.products.filter((p) => {
         const mb = selectedBrand === 'All' || p.brand === selectedBrand;
-        const mq = !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
-        return mb && mq;
+        return mb && matchesSmartQuery(p, q);
       });
     }
 
-    function renderPosGrid() {
+    let posShowAll = false;
+    function renderPosGrid(showAllOverride = false) {
+      if (showAllOverride) posShowAll = true;
       const grid = document.getElementById('pos-grid');
       const list = getFilteredProducts();
       if (!list.length) {
@@ -2156,7 +2340,13 @@
         return;
       }
 
-      grid.innerHTML = list.map((p) => {
+      const limit = (!posShowAll && list.length > 80) ? 80 : list.length;
+      const sliced = list.slice(0, limit);
+      const moreHtml = list.length > limit
+        ? `<div style="grid-column:1/-1;text-align:center;padding:8px;"><button type="button" class="btn btn-outline" onclick="renderPosGrid(true)">Show All ${list.length} Items</button></div>`
+        : '';
+
+      grid.innerHTML = sliced.map((p) => {
         const rate = pricingMode === 'retail' ? p.retailPrice : p.wholesalePrice;
         const low = (Number(p.stock) || 0) <= (p.minStock ?? 5);
         return `
@@ -2176,7 +2366,7 @@
               <span class="pc-add">+ Add</span>
             </div>
           </button>`;
-      }).join('');
+      }).join('') + moreHtml;
     }
 
     function addToCart(id) {
@@ -2300,6 +2490,55 @@
       });
     }
 
+    function updateEditBillBanner() {
+      const banner = document.getElementById('edit-bill-banner');
+      const label = document.getElementById('edit-bill-label');
+      const titleEl = document.getElementById('cart-title-text');
+      const saveBtn = document.getElementById('btn-chk-save');
+      if (editingInvoiceId) {
+        const b = state.invoices.find((x) => x.id === editingInvoiceId);
+        banner.classList.add('show');
+        label.textContent = `✏️ Editing ${b ? b.billNo : 'Bill'}`;
+        titleEl.textContent = b ? `Edit ${b.billNo}` : 'Edit Bill';
+        saveBtn.textContent = '💾 Update Bill';
+      } else {
+        banner.classList.remove('show');
+        titleEl.textContent = 'Current Bill';
+        saveBtn.textContent = '✅ Complete Bill';
+      }
+    }
+
+    function startEditInvoice(id) {
+      const b = state.invoices.find((x) => x.id === id);
+      if (!b) return;
+      editingInvoiceId = b.id;
+      pricingMode = b.pricingMode || 'retail';
+      document.getElementById('btn-mode-retail').className = pricingMode === 'retail' ? 'mode-pill retail-on' : 'mode-pill';
+      document.getElementById('btn-mode-wholesale').className = pricingMode === 'wholesale' ? 'mode-pill wholesale-on' : 'mode-pill';
+      setPaymentMode(b.paymentMode || 'Cash');
+      cart = b.items.map((i) => ({ ...i }));
+      cartDiscount = Number(b.discount || 0);
+      document.getElementById('cart-discount').value = cartDiscount;
+      document.getElementById('cart-cust-name').value = b.customerName || '';
+      document.getElementById('cart-cust-phone').value = b.customerPhone || '';
+      updateEditBillBanner();
+      switchPanel('billing');
+      setMobilePosTab('cart');
+      showToast(`Loaded ${b.billNo} for editing`, 'info');
+    }
+
+    function cancelEditBill() {
+      editingInvoiceId = null;
+      cart = [];
+      cartDiscount = 0;
+      document.getElementById('cart-discount').value = 0;
+      document.getElementById('cart-cust-name').value = '';
+      document.getElementById('cart-cust-phone').value = '';
+      updateEditBillBanner();
+      renderCart();
+      showToast('Edit cancelled', 'info');
+    }
+
     async function checkoutBill(action) {
       if (!cart.length) { showToast('Add items to cart first', 'error'); return; }
       try {
@@ -2308,35 +2547,70 @@
         const grandTotal = Math.max(0, subtotal - discount);
         const totalCost = cart.reduce((s, i) => s + (i.costPrice || 0) * i.qty, 0);
         const netProfit = grandTotal - totalCost;
-        const billNo = `AP-${state.settings.billCounter}`;
         const rawPhone = document.getElementById('cart-cust-phone').value.replace(/\D/g, '');
         const cleanPhone = rawPhone.length === 12 && rawPhone.startsWith('91') ? rawPhone.slice(2) : rawPhone.slice(0, 10);
 
-        const bill = {
-          id: nextId(state.invoices),
-          billNo,
-          date: todayISO(),
-          timestamp: new Date().toISOString(),
-          pricingMode, // strictly internal
-          paymentMode,
-          customerName: document.getElementById('cart-cust-name').value.trim(),
-          customerPhone: cleanPhone,
-          items: cart.map((i) => ({ ...i, returnedQty: 0 })),
-          subtotal,
-          discount,
-          grandTotal,
-          totalCost,
-          netProfit
-        };
+        let bill = null;
+        if (editingInvoiceId) {
+          const idx = state.invoices.findIndex((x) => x.id === editingInvoiceId);
+          if (idx >= 0) {
+            const oldBill = state.invoices[idx];
+            // Restore old bill quantities back to stock first
+            for (const oldItem of oldBill.items) {
+              const p = state.products.find((x) => x.id === oldItem.productId);
+              if (p) p.stock = (Number(p.stock) || 0) + Math.max(0, oldItem.qty - Number(oldItem.returnedQty || 0));
+            }
+            // Deduct new cart quantities
+            for (const item of cart) {
+              const p = state.products.find((x) => x.id === item.productId);
+              if (p) p.stock = Math.max(0, (Number(p.stock) || 0) - item.qty);
+            }
+            bill = {
+              ...oldBill,
+              pricingMode,
+              paymentMode,
+              customerName: document.getElementById('cart-cust-name').value.trim(),
+              customerPhone: cleanPhone,
+              items: cart.map((i) => ({ ...i, returnedQty: Number(i.returnedQty || 0) })),
+              subtotal,
+              discount,
+              grandTotal,
+              totalCost,
+              netProfit,
+              editedAt: new Date().toISOString()
+            };
+            state.invoices[idx] = bill;
+          }
+          editingInvoiceId = null;
+          updateEditBillBanner();
+        } else {
+          const billNo = `AP-${state.settings.billCounter}`;
+          bill = {
+            id: nextId(state.invoices),
+            billNo,
+            date: todayISO(),
+            timestamp: new Date().toISOString(),
+            pricingMode, // strictly internal
+            paymentMode,
+            customerName: document.getElementById('cart-cust-name').value.trim(),
+            customerPhone: cleanPhone,
+            items: cart.map((i) => ({ ...i, returnedQty: 0 })),
+            subtotal,
+            discount,
+            grandTotal,
+            totalCost,
+            netProfit
+          };
+          state.invoices.push(bill);
+          state.settings.billCounter += 1;
 
-        state.invoices.push(bill);
-        state.settings.billCounter += 1;
-
-        for (const item of cart) {
-          const p = state.products.find((x) => x.id === item.productId);
-          if (p) p.stock = Math.max(0, (Number(p.stock) || 0) - item.qty);
+          for (const item of cart) {
+            const p = state.products.find((x) => x.id === item.productId);
+            if (p) p.stock = Math.max(0, (Number(p.stock) || 0) - item.qty);
+          }
         }
 
+        invKpiCache.key = '';
         await persistState(true);
 
         cart = [];
@@ -2347,7 +2621,7 @@
         setMobilePosTab('products');
         renderPosGrid();
         renderCart();
-        showToast(`Saved ${billNo} (${formatINR(grandTotal)})`);
+        showToast(`Saved ${bill.billNo} (${formatINR(grandTotal)})`);
 
         if (action === 'whatsapp') {
           await shareBillWhatsApp(bill);
@@ -2508,13 +2782,18 @@
       doc.text('Grand Total:', 82, y);
       doc.text(`Rs. ${tot.toLocaleString('en-IN')}`, w - 12, y, { align: 'right' });
 
-      // Custom Double-Border Rubber Stamp
+      // Custom Double-Border Rubber Stamp (auto-wraps full address without cutting)
       const rgbMap = { blue: [30, 64, 175], red: [185, 28, 28], green: [21, 128, 61] };
       const rgb = rgbMap[s.stampColor] || rgbMap.blue;
-      const sx = w - 68;
-      const sy = Math.min(Math.max(y + 10, 128), 172);
-      const sw = 58;
-      const sh = 26;
+      const sw = 62;
+      const sx = w - sw - 10;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      const addrLines = doc.splitTextToSize((s.address || '').trim(), sw - 6);
+      const extraH = Math.max(0, addrLines.length - 1) * 3.2;
+      const sh = 26 + extraH;
+      const sy = Math.min(Math.max(y + 10, 126), 198 - sh);
 
       doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
       doc.setTextColor(rgb[0], rgb[1], rgb[2]);
@@ -2528,18 +2807,21 @@
       doc.text((s.shopName || 'ANJANI PLASTIC').toUpperCase(), sx + sw / 2, sy + 6.5, { align: 'center' });
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
-      doc.text((s.address || '').slice(0, 36), sx + sw / 2, sy + 11, { align: 'center' });
-      doc.text(`Mob: ${s.phone || ''}`, sx + sw / 2, sy + 15, { align: 'center' });
-      doc.line(sx + 6, sy + 19, sx + sw - 6, sy + 19);
+      if (addrLines.length) {
+        doc.text(addrLines, sx + sw / 2, sy + 10.8, { align: 'center', lineHeightFactor: 1.2 });
+      }
+      const mobY = sy + 14.5 + extraH;
+      doc.text(`Mob: ${s.phone || ''}`, sx + sw / 2, mobY, { align: 'center' });
+      doc.line(sx + 6, mobY + 3.8, sx + sw - 6, mobY + 3.8);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.5);
-      doc.text('AUTHORIZED SIGNATORY', sx + sw / 2, sy + 23, { align: 'center' });
+      doc.text('AUTHORIZED SIGNATORY', sx + sw / 2, mobY + 7.8, { align: 'center' });
 
-      // Clean Footer
+      // Clean Footer (aligned cleanly below/left without overlapping stamp box)
       doc.setTextColor(100, 116, 139);
       doc.setFont('helvetica', 'italic');
       doc.setFontSize(8);
-      doc.text('Thank you for shopping with us!', 10, sy + 22);
+      doc.text('Thank you for shopping with us!', 10, Math.min(sy + sh + 5, 204));
 
       return doc;
     }
@@ -2657,30 +2939,40 @@
     // =========================================================================
     // 8. MODULE 2: INVENTORY & BULK CSV IMPORT
     // =========================================================================
+    let invSearchTimer = null;
+    function debouncedRenderInventory() {
+      clearTimeout(invSearchTimer);
+      invSearchTimer = setTimeout(() => renderInventory(), 120);
+    }
+
     function renderInventory() {
-      const q = (document.getElementById('inv-search').value || '').trim().toLowerCase();
+      const q = (document.getElementById('inv-search').value || '').trim();
       const sf = document.getElementById('inv-stock-filter').value;
       const bf = document.getElementById('inv-brand-filter').value;
 
-      let costVal = 0, retailVal = 0, lowCount = 0;
-      state.products.forEach((p) => {
-        const qty = Number(p.stock) || 0;
-        costVal += qty * (Number(p.costPrice) || 0);
-        retailVal += qty * (Number(p.retailPrice) || 0);
-        if (qty <= (p.minStock ?? 5)) lowCount++;
-      });
+      const cacheKey = `${state.products.length}_${state.meta?.lastUpdated || 0}`;
+      if (invKpiCache.key !== cacheKey) {
+        let costVal = 0, retailVal = 0, lowCount = 0, hasSample = false;
+        state.products.forEach((p) => {
+          const qty = Number(p.stock) || 0;
+          costVal += qty * (Number(p.costPrice) || 0);
+          retailVal += qty * (Number(p.retailPrice) || 0);
+          if (qty <= (p.minStock ?? 5)) lowCount++;
+          if (p.isSample) hasSample = true;
+        });
+        invKpiCache = { key: cacheKey, count: state.products.length, cost: costVal, retail: retailVal, low: lowCount, hasSample };
+      }
 
-      document.getElementById('inv-kpi-count').textContent = state.products.length;
-      document.getElementById('inv-kpi-cost').textContent = formatINR(costVal);
-      document.getElementById('inv-kpi-retail').textContent = formatINR(retailVal);
-      document.getElementById('inv-kpi-low').textContent = lowCount;
-      document.getElementById('inv-clear-sample-btn').style.display = state.products.some((p) => p.isSample) ? 'inline-flex' : 'none';
+      document.getElementById('inv-kpi-count').textContent = invKpiCache.count;
+      document.getElementById('inv-kpi-cost').textContent = formatINR(invKpiCache.cost);
+      document.getElementById('inv-kpi-retail').textContent = formatINR(invKpiCache.retail);
+      document.getElementById('inv-kpi-low').textContent = invKpiCache.low;
+      document.getElementById('inv-clear-sample-btn').style.display = invKpiCache.hasSample ? 'inline-flex' : 'none';
 
       const list = state.products.filter((p) => {
         const mb = bf === 'All' || p.brand === bf;
         const ms = sf === 'all' || (Number(p.stock) || 0) <= (p.minStock ?? 5);
-        const mq = !q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || (p.barcode || '').toLowerCase().includes(q);
-        return mb && ms && mq;
+        return mb && ms && matchesSmartQuery(p, q);
       });
 
       const tbody = document.getElementById('inv-tbody');
@@ -2689,7 +2981,13 @@
         return;
       }
 
-      tbody.innerHTML = list.map((p) => {
+      const rowCap = list.length > 100 ? 100 : list.length;
+      const rowsSlice = list.slice(0, rowCap);
+      const moreRow = list.length > rowCap
+        ? `<tr><td colspan="8" style="text-align:center;padding:10px;color:var(--text-muted);">Showing first ${rowCap} of ${list.length} items — type in search or filter brand to narrow results.</td></tr>`
+        : '';
+
+      tbody.innerHTML = rowsSlice.map((p) => {
         const low = (Number(p.stock) || 0) <= (p.minStock ?? 5);
         return `
           <tr>
@@ -2701,11 +2999,12 @@
             <td class="text-right" style="color:var(--emerald-dark);font-weight:700;">${formatINR(p.retailPrice)}</td>
             <td class="text-center"><span class="tag ${low ? 'tag-red' : 'tag-emerald'}">${p.stock}</span></td>
             <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;color:var(--emerald-dark);" onclick="shareSingleItemWA(${p.id})">WA</button>
               <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;" onclick="openProductModal(${p.id})">Edit</button>
               <button type="button" class="btn btn-danger-soft" onclick="confirmDeleteProduct(${p.id})">Del</button>
             </td>
           </tr>`;
-      }).join('');
+      }).join('') + moreRow;
     }
 
     function openProductModal(id = null) {
@@ -2766,15 +3065,84 @@
       renderPosGrid();
     }
 
+    function shareSingleItemWA(id) {
+      const p = state.products.find((x) => x.id === id);
+      if (!p) return;
+      const s = state.settings;
+      const avail = (Number(p.stock) || 0) > 0 ? `In Stock (${p.stock} pcs)` : 'Currently Out of Stock';
+      const lines = [
+        `*${s.shopName}*`,
+        ``,
+        `Item: *${p.name}*`,
+        `Brand: ${p.brand}`,
+        `Rate: *${formatINR(p.retailPrice)}*`,
+        `Availability: ${avail}`,
+        s.phone ? `Contact: ${s.phone}` : ''
+      ].filter(Boolean);
+      openWhatsAppUrl('', lines.join('\n'));
+    }
+
+    function shareLowStockWA() {
+      const bf = document.getElementById('inv-brand-filter').value;
+      const lowItems = state.products.filter((p) => {
+        const mb = bf === 'All' || p.brand === bf;
+        return mb && (Number(p.stock) || 0) <= (p.minStock ?? 5);
+      });
+      if (!lowItems.length) { showToast('No low-stock items found!', 'info'); return; }
+      const s = state.settings;
+      const cap = lowItems.slice(0, 80);
+      const lines = [
+        `*${s.shopName} — Low Stock Alert*`,
+        `Date: ${todayISO()}${bf !== 'All' ? ' | Brand: ' + bf : ''}`,
+        `Total Low-Stock Items: ${lowItems.length}`,
+        ``,
+        ...cap.map((p, i) => `${i + 1}. ${p.name} (${p.brand}) — Qty: ${p.stock}`),
+        lowItems.length > cap.length ? `...and ${lowItems.length - cap.length} more items.` : ''
+      ].filter((x) => x !== '');
+      openWhatsAppUrl('', lines.join('\n'));
+    }
+
+    function openCatalogWaModal() {
+      document.getElementById('cat-wa-brand').value = document.getElementById('inv-brand-filter').value || 'All';
+      openModal('catalog-wa-modal');
+    }
+
+    function shareBrandCatalogWA() {
+      const brand = document.getElementById('cat-wa-brand').value;
+      const tier = document.getElementById('cat-wa-tier').value;
+      const inStockOnly = document.getElementById('cat-wa-instock').checked;
+      const items = state.products.filter((p) => {
+        const mb = brand === 'All' || p.brand === brand;
+        const ms = !inStockOnly || (Number(p.stock) || 0) > 0;
+        return mb && ms;
+      });
+      if (!items.length) { showToast('No matching items to share', 'error'); return; }
+      const s = state.settings;
+      const cap = items.slice(0, 80);
+      const lines = [
+        `*${s.shopName} — Price List*`,
+        brand !== 'All' ? `Brand: ${brand}` : `All Brands`,
+        ``,
+        ...cap.map((p, i) => `${i + 1}. ${p.name} — *${formatINR(tier === 'wholesale' ? p.wholesalePrice : p.retailPrice)}*`),
+        items.length > cap.length ? `...and ${items.length - cap.length} more items.` : '',
+        ``,
+        s.phone ? `Order / Inquiry: ${s.phone}` : ''
+      ].filter((x) => x !== '');
+      closeModal('catalog-wa-modal');
+      openWhatsAppUrl('', lines.join('\n'));
+    }
+
     function confirmDeleteProduct(id) {
       const p = state.products.find((x) => x.id === id);
       if (!p) return;
-      showConfirm('Delete Item?', `Delete "${p.name}" from inventory?`, async () => {
+      showConfirm('Move Item to Trash?', `Move "${p.name}" to Trash? You can restore it within 30 days.`, async () => {
+        moveToTrash('product', p, `${p.name} (${p.brand})`);
         state.products = state.products.filter((x) => x.id !== id);
+        invKpiCache.key = '';
         await persistState(true);
         renderInventory();
         renderPosGrid();
-        showToast('Item deleted', 'info');
+        showToast('Moved item to Trash', 'info');
       });
     }
 
@@ -2933,7 +3301,14 @@
       renderSales();
     }
 
-    function renderSales() {
+    let salesSearchTimer = null;
+    function debouncedRenderSales() {
+      clearTimeout(salesSearchTimer);
+      salesSearchTimer = setTimeout(() => renderSales(), 120);
+    }
+
+    function renderSales(showAllOverride = false) {
+      if (showAllOverride) salesShowAll = true;
       const q = (document.getElementById('sales-search').value || '').trim().toLowerCase();
       const customDate = document.getElementById('sales-date').value;
       const today = todayISO();
@@ -2952,7 +3327,13 @@
         return;
       }
 
-      tbody.innerHTML = list.map((b) => {
+      const cap = (!salesShowAll && list.length > 100) ? 100 : list.length;
+      const sliced = list.slice(0, cap);
+      const moreRow = list.length > cap
+        ? `<tr><td colspan="9" style="text-align:center;padding:10px;"><button type="button" class="btn btn-outline" onclick="renderSales(true)">Show All ${list.length} Invoices</button></td></tr>`
+        : '';
+
+      tbody.innerHTML = sliced.map((b) => {
         const sub = Number(b.subtotal || b.grandTotal || 0);
         const disc = Number(b.discount || 0);
         const tot = Number(b.grandTotal || 0);
@@ -2960,7 +3341,7 @@
         return `
           <tr>
             <td style="font-family:monospace;font-weight:800;">${esc(b.billNo)}</td>
-            <td style="font-size:11px;color:var(--text-muted);">${formatDateTime(b.timestamp)}</td>
+            <td style="font-size:11px;color:var(--text-muted);">${formatDateTime(b.timestamp)}<span class="rel-time">${relativeDaysLabel(b.date)}</span></td>
             <td><strong>${esc(b.customerName || 'Walk-in')}</strong>${b.customerPhone ? `<div style="font-size:10px;color:var(--text-muted);">+91 ${esc(b.customerPhone)}</div>` : ''}</td>
             <td><span class="tag ${b.pricingMode === 'wholesale' ? 'tag-indigo' : 'tag-emerald'}">${b.pricingMode}</span> <span class="tag tag-slate">${esc(b.paymentMode)}</span></td>
             <td class="text-right">${formatINR(sub)}</td>
@@ -2969,12 +3350,13 @@
             <td class="text-right" style="color:var(--emerald-dark);font-weight:700;">${formatINR(profit)}</td>
             <td class="text-right" style="white-space:nowrap;">
               <button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;" onclick="viewInvoiceById(${b.id})">View</button>
+              <button type="button" class="btn btn-amber" style="padding:3px 7px;font-size:11px;" onclick="startEditInvoice(${b.id})">Edit</button>
               <button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;color:var(--indigo);" onclick="pdfInvoiceById(${b.id})">PDF</button>
               <button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;color:var(--emerald-dark);" onclick="waInvoiceById(${b.id})">WA</button>
               <button type="button" class="btn btn-danger-soft" onclick="confirmDeleteInvoice(${b.id})">Void</button>
             </td>
           </tr>`;
-      }).join('');
+      }).join('') + moreRow;
     }
 
     function viewInvoiceById(id) { const b = state.invoices.find((x) => x.id === id); if (b) openInvoiceModal(b); }
@@ -2984,16 +3366,18 @@
     function confirmDeleteInvoice(id) {
       const b = state.invoices.find((x) => x.id === id);
       if (!b) return;
-      showConfirm(`Void ${b.billNo}?`, 'This deletes the invoice and restores the sold quantities back into inventory.', async () => {
+      showConfirm(`Void ${b.billNo}?`, 'This moves the invoice to Trash (30 days) and restores the sold quantities back into inventory.', async () => {
         for (const item of b.items) {
           const p = state.products.find((x) => x.id === item.productId);
           if (p) p.stock = (Number(p.stock) || 0) + Math.max(0, item.qty - Number(item.returnedQty || 0));
         }
+        moveToTrash('invoice', b, `${b.billNo} — ${b.customerName || 'Walk-in'} (${formatINR(b.grandTotal)})`);
         state.invoices = state.invoices.filter((x) => x.id !== id);
+        invKpiCache.key = '';
         await persistState(true);
         renderSales();
         renderPosGrid();
-        showToast(`Voided ${b.billNo} & restored stock`, 'info');
+        showToast(`Voided ${b.billNo} (moved to Trash)`, 'info');
       });
     }
 
@@ -3042,12 +3426,13 @@
       }
       tbody.innerHTML = sortedRet.map((r) => `
         <tr>
-          <td>${r.date}</td>
+          <td>${r.date}<span class="rel-time">${relativeDaysLabel(r.date)}</span></td>
           <td style="font-family:monospace;font-weight:700;">${esc(r.billNo || 'Direct')}</td>
           <td>${r.items.map((i) => `${esc(i.name)} × ${i.qty}`).join(', ')}</td>
           <td><span class="tag tag-slate">${esc(r.refundMode)}</span></td>
           <td>${esc(r.reason || '—')}</td>
           <td class="text-right" style="color:var(--red);font-weight:800;">${formatINR(r.refundAmount)}</td>
+          <td class="text-right"><button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;color:var(--emerald-dark);" onclick="shareReturnWA(${r.id})">WA</button></td>
         </tr>`).join('');
     }
 
@@ -3167,6 +3552,25 @@
       showToast('Direct return processed & restocked!');
     }
 
+    function shareReturnWA(retId) {
+      const r = state.returns.find((x) => x.id === retId);
+      if (!r) return;
+      const s = state.settings;
+      const bill = r.billNo && r.billNo !== 'Direct' ? state.invoices.find((b) => b.billNo === r.billNo) : null;
+      const lines = [
+        `*${s.shopName} — Return Confirmation*`,
+        `Date: ${r.date}`,
+        r.billNo && r.billNo !== 'Direct' ? `Ref Bill: ${r.billNo}` : null,
+        ``,
+        ...r.items.map((i, idx) => `${idx + 1}. ${i.name} × ${i.qty}`),
+        ``,
+        `*Refund Amount: ${formatINR(r.refundAmount)}* (${r.refundMode})`,
+        r.reason ? `Note: ${r.reason}` : null,
+        `Thank you!`
+      ].filter((x) => x !== null);
+      openWhatsAppUrl(bill?.customerPhone || '', lines.join('\n'));
+    }
+
     // =========================================================================
     // 11. MODULE 5: SUPPLIER KHATA
     // =========================================================================
@@ -3222,21 +3626,31 @@
       document.getElementById('sup-view-paid').textContent = formatINR(st.paid);
       document.getElementById('sup-view-rem').textContent = formatINR(st.rem);
 
-      const sorted = [...st.txs].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      const chrono = [...st.txs].sort((a, b) => new Date(a.date + 'T00:00:00') - new Date(b.date + 'T00:00:00') || new Date(a.timestamp) - new Date(b.timestamp));
+      let running = 0;
+      const withBal = chrono.map((t) => {
+        running += t.type === 'purchase' ? Number(t.amount || 0) : -Number(t.amount || 0);
+        return { ...t, runningBal: running };
+      }).reverse();
+
       const tbody = document.getElementById('sup-tx-tbody');
-      if (!sorted.length) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-muted);">No entries yet.</td></tr>`;
+      if (!withBal.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-muted);">No entries yet.</td></tr>`;
         return;
       }
-      tbody.innerHTML = sorted.map((t) => `
+      tbody.innerHTML = withBal.map((t) => `
         <tr>
-          <td>${t.date}</td>
+          <td><strong>${t.date}</strong><span class="rel-time">${relativeDaysLabel(t.date)}</span></td>
           <td>
             <span class="tag ${t.type === 'purchase' ? 'tag-indigo' : 'tag-emerald'}">${t.type === 'purchase' ? 'Purchase Bill' : 'Payment (' + t.mode + ')'}</span>
             <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${esc(t.billNo ? 'Bill #' + t.billNo + ' ' : '')}${esc(t.notes || '')}</div>
           </td>
           <td class="text-right" style="font-weight:800;color:${t.type === 'purchase' ? 'var(--text-main)' : 'var(--emerald-dark)'};">${t.type === 'purchase' ? '+' : '-'}${formatINR(t.amount)}</td>
-          <td class="text-right"><button type="button" class="btn btn-danger-soft" onclick="deleteSupTx(${t.id})">Del</button></td>
+          <td class="text-right" style="font-weight:700;color:${t.runningBal > 0 ? 'var(--red)' : 'var(--emerald-dark)'};">${formatINR(t.runningBal)}</td>
+          <td class="text-right" style="white-space:nowrap;">
+            ${t.type === 'payment' ? `<button type="button" class="btn btn-outline" style="padding:3px 7px;font-size:11px;color:var(--emerald-dark);" onclick="shareSupPaymentWA(${t.id})">WA</button>` : ''}
+            <button type="button" class="btn btn-danger-soft" onclick="deleteSupTx(${t.id})">Del</button>
+          </td>
         </tr>`).join('');
     }
 
@@ -3313,12 +3727,271 @@
     }
 
     function deleteSupTx(id) {
-      showConfirm('Delete Entry?', 'Remove this supplier ledger entry?', async () => {
+      const tx = state.supplierTxns.find((x) => x.id === id);
+      if (!tx) return;
+      showConfirm('Move Entry to Trash?', 'Move this supplier ledger entry to Trash (30 days)?', async () => {
+        moveToTrash('supplierTx', tx, `${tx.supplierName || 'Supplier'} — ${tx.type === 'purchase' ? 'Bill' : 'Payment'} ${formatINR(tx.amount)} (${tx.date})`);
         state.supplierTxns = state.supplierTxns.filter((x) => x.id !== id);
         await persistState(true);
         renderSuppliers();
-        showToast('Entry deleted', 'info');
+        showToast('Entry moved to Trash', 'info');
       });
+    }
+
+    function shareSupPaymentWA(txId) {
+      const tx = state.supplierTxns.find((x) => x.id === txId);
+      if (!tx) return;
+      const sup = state.suppliers.find((s) => s.id === tx.supplierId);
+      const st = getSupSummary(tx.supplierId);
+      const s = state.settings;
+      const lines = [
+        `*${s.shopName} — Payment Confirmation*`,
+        `To: ${sup ? sup.name : tx.supplierName}`,
+        `Date: ${tx.date} (${relativeDaysLabel(tx.date)})`,
+        `Paid: *${formatINR(tx.amount)}* via ${tx.mode || 'Cash/UPI'}`,
+        tx.notes ? `Note: ${tx.notes}` : null,
+        `Remaining Balance: *${formatINR(st.rem)}*`
+      ].filter(Boolean);
+      openWhatsAppUrl(sup?.phone || '', lines.join('\n'));
+    }
+
+    function shareSupplierStatementWA() {
+      const sup = state.suppliers.find((s) => s.id === selectedSupplierId);
+      if (!sup) return;
+      const st = getSupSummary(sup.id);
+      const s = state.settings;
+      const chrono = [...st.txs].sort((a, b) => new Date(a.date + 'T00:00:00') - new Date(b.date + 'T00:00:00') || new Date(a.timestamp) - new Date(b.timestamp));
+      let bal = 0;
+      const entries = chrono.map((t) => {
+        bal += t.type === 'purchase' ? Number(t.amount || 0) : -Number(t.amount || 0);
+        const tag = t.type === 'purchase' ? `Bill${t.billNo ? ' #' + t.billNo : ''}` : `Paid (${t.mode})`;
+        return `• ${t.date} (${relativeDaysLabel(t.date)}): ${tag} ${t.type === 'purchase' ? '+' : '-'}${formatINR(t.amount)} | Bal: ${formatINR(bal)}`;
+      }).slice(-20);
+
+      const lines = [
+        `*${s.shopName} — Supplier Ledger Statement*`,
+        `Party: *${sup.name}*`,
+        `As of: ${todayISO()}`,
+        ``,
+        `Total Business: ${formatINR(st.biz)}`,
+        `Total Paid: ${formatINR(st.paid)}`,
+        `*Remaining Balance: ${formatINR(st.rem)}*`,
+        ``,
+        entries.length ? `*Recent Entries:*` : null,
+        ...entries
+      ].filter((x) => x !== null);
+      openWhatsAppUrl(sup.phone || '', lines.join('\n'));
+    }
+
+    function downloadSupplierStatementPDF() {
+      const sup = state.suppliers.find((s) => s.id === selectedSupplierId);
+      if (!sup) return;
+      if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF library unavailable offline', 'error'); return; }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' });
+      const s = state.settings;
+      const st = getSupSummary(sup.id);
+      const w = doc.internal.pageSize.getWidth();
+
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, w, 22, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text((s.shopName || 'ANJANI PLASTIC').toUpperCase(), w / 2, 10, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text(`SUPPLIER LEDGER STATEMENT  |  ${todayISO()}`, w / 2, 16.5, { align: 'center' });
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(`Supplier: ${sup.name}`, 10, 30);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      if (sup.phone) doc.text(`Mob: ${sup.phone}`, w - 10, 30, { align: 'right' });
+
+      doc.setFillColor(241, 245, 249);
+      doc.rect(10, 34, w - 20, 11, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Business: Rs. ${st.biz.toLocaleString('en-IN')}`, 14, 41);
+      doc.text(`Paid: Rs. ${st.paid.toLocaleString('en-IN')}`, w / 2, 41, { align: 'center' });
+      doc.setTextColor(185, 28, 28);
+      doc.text(`Due: Rs. ${st.rem.toLocaleString('en-IN')}`, w - 14, 41, { align: 'right' });
+
+      let y = 52;
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(8);
+      doc.text('Date', 12, y);
+      doc.text('Details', 36, y);
+      doc.text('Amount', 108, y, { align: 'right' });
+      doc.text('Balance', w - 12, y, { align: 'right' });
+      doc.line(10, y + 2, w - 10, y + 2);
+      y += 7;
+
+      const chrono = [...st.txs].sort((a, b) => new Date(a.date + 'T00:00:00') - new Date(b.date + 'T00:00:00') || new Date(a.timestamp) - new Date(b.timestamp));
+      let bal = 0;
+      doc.setFont('helvetica', 'normal');
+      chrono.forEach((t) => {
+        if (y > 192) { doc.addPage(); y = 16; }
+        bal += t.type === 'purchase' ? Number(t.amount || 0) : -Number(t.amount || 0);
+        const detail = t.type === 'purchase'
+          ? `Purchase${t.billNo ? ' #' + t.billNo : ''}${t.notes ? ' - ' + t.notes : ''}`
+          : `Payment (${t.mode})${t.notes ? ' - ' + t.notes : ''}`;
+        doc.text(t.date, 12, y);
+        doc.text(detail.slice(0, 34), 36, y);
+        doc.text(`${t.type === 'purchase' ? '+' : '-'}${Number(t.amount || 0).toLocaleString('en-IN')}`, 108, y, { align: 'right' });
+        doc.text(bal.toLocaleString('en-IN'), w - 12, y, { align: 'right' });
+        y += 5.5;
+      });
+
+      doc.save(`Ledger_${sup.name.replace(/[^a-zA-Z0-9]/g, '_')}_${todayISO()}.pdf`);
+      showToast('Supplier Statement PDF downloaded!');
+    }
+
+    // Purchase Order (PO) Builder
+    function openPoModal() {
+      const sup = state.suppliers.find((s) => s.id === selectedSupplierId);
+      if (!sup) return;
+      poSelectedQtys = {};
+      document.getElementById('po-modal-title').textContent = `Purchase Order — ${sup.name}`;
+      document.getElementById('po-search').value = '';
+      document.getElementById('po-note').value = '';
+      document.getElementById('po-low-only').checked = true;
+      renderPoProductList();
+      openModal('po-modal');
+    }
+
+    function clearPoSelections() {
+      poSelectedQtys = {};
+      renderPoProductList();
+    }
+
+    function updatePoQty(prodId, val) {
+      const q = parseInt(val, 10) || 0;
+      if (q > 0) poSelectedQtys[prodId] = q;
+      else delete poSelectedQtys[prodId];
+      const count = Object.keys(poSelectedQtys).length;
+      const totQty = Object.values(poSelectedQtys).reduce((a, b) => a + b, 0);
+      document.getElementById('po-selected-summary').textContent = `${count} item${count === 1 ? '' : 's'} selected (${totQty} total qty)`;
+    }
+
+    function renderPoProductList() {
+      const q = (document.getElementById('po-search').value || '').trim();
+      const lowOnly = document.getElementById('po-low-only').checked;
+      const list = state.products.filter((p) => {
+        const ms = !lowOnly || (Number(p.stock) || 0) <= (p.minStock ?? 5) || poSelectedQtys[p.id];
+        return ms && matchesSmartQuery(p, q);
+      }).slice(0, 100);
+
+      const tbody = document.getElementById('po-items-tbody');
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:18px;color:var(--text-muted);">No matching items. Uncheck "Low/Zero Stock Only" to see all items.</td></tr>`;
+      } else {
+        tbody.innerHTML = list.map((p) => `
+          <tr>
+            <td><strong>${esc(p.name)}</strong></td>
+            <td><span class="tag tag-slate">${esc(p.brand)}</span></td>
+            <td class="text-center"><span class="tag ${(Number(p.stock) || 0) <= (p.minStock ?? 5) ? 'tag-red' : 'tag-emerald'}">${p.stock}</span></td>
+            <td class="text-center">
+              <input type="number" class="inp" style="width:62px;text-align:center;font-weight:800;" min="0" value="${poSelectedQtys[p.id] || ''}" placeholder="0" oninput="updatePoQty(${p.id}, this.value)" />
+            </td>
+          </tr>`).join('');
+      }
+      const count = Object.keys(poSelectedQtys).length;
+      const totQty = Object.values(poSelectedQtys).reduce((a, b) => a + b, 0);
+      document.getElementById('po-selected-summary').textContent = `${count} item${count === 1 ? '' : 's'} selected (${totQty} total qty)`;
+    }
+
+    function sendPurchaseOrder(mode) {
+      const sup = state.suppliers.find((s) => s.id === selectedSupplierId);
+      if (!sup) return;
+      const items = Object.entries(poSelectedQtys)
+        .filter(([, q]) => q > 0)
+        .map(([pid, qty]) => {
+          const p = state.products.find((x) => x.id === Number(pid));
+          return p ? { name: p.name, brand: p.brand, qty } : null;
+        }).filter(Boolean);
+
+      if (!items.length) { showToast('Enter order quantity for at least 1 item', 'error'); return; }
+      const note = document.getElementById('po-note').value.trim();
+      const s = state.settings;
+
+      if (mode === 'whatsapp') {
+        const lines = [
+          `*${s.shopName} — PURCHASE ORDER*`,
+          `To: *${sup.name}*`,
+          `Date: ${todayISO()}`,
+          ``,
+          ...items.map((it, i) => `${i + 1}. ${it.name} (${it.brand}) — *Qty: ${it.qty}*`),
+          note ? `` : null,
+          note ? `Note: ${note}` : null,
+          ``,
+          `Please confirm availability & dispatch.`,
+          s.phone ? `Contact: ${s.phone}` : null
+        ].filter((x) => x !== null);
+        closeModal('po-modal');
+        openWhatsAppUrl(sup.phone || '', lines.join('\n'));
+        showToast('Opening Purchase Order on WhatsApp', 'info');
+      } else {
+        if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF library unavailable offline', 'error'); return; }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' });
+        const w = doc.internal.pageSize.getWidth();
+
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, w, 22, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text((s.shopName || 'ANJANI PLASTIC').toUpperCase(), w / 2, 10, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.text(`PURCHASE ORDER  |  ${todayISO()}`, w / 2, 16.5, { align: 'center' });
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.text(`To: ${sup.name}`, 10, 31);
+        if (sup.phone) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.5);
+          doc.text(`Mob: ${sup.phone}`, w - 10, 31, { align: 'right' });
+        }
+
+        let y = 40;
+        doc.setFillColor(241, 245, 249);
+        doc.rect(10, y - 4.5, w - 20, 6.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.text('#', 12, y);
+        doc.text('Item Name', 20, y);
+        doc.text('Brand', 98, y);
+        doc.text('Order Qty', w - 12, y, { align: 'right' });
+        y += 6;
+
+        doc.setFont('helvetica', 'normal');
+        items.forEach((it, idx) => {
+          if (y > 185) { doc.addPage(); y = 16; }
+          doc.text(String(idx + 1), 12, y);
+          doc.text(it.name.slice(0, 42), 20, y);
+          doc.text(it.brand.slice(0, 14), 98, y);
+          doc.setFont('helvetica', 'bold');
+          doc.text(String(it.qty), w - 12, y, { align: 'right' });
+          doc.setFont('helvetica', 'normal');
+          y += 6;
+        });
+
+        if (note) {
+          y += 4;
+          doc.setFont('helvetica', 'italic');
+          doc.text(`Note: ${note}`, 10, y);
+        }
+
+        doc.save(`PO_${sup.name.replace(/[^a-zA-Z0-9]/g, '_')}_${todayISO()}.pdf`);
+        closeModal('po-modal');
+        showToast('Purchase Order PDF downloaded!');
+      }
     }
 
     // =========================================================================
@@ -3406,11 +4079,14 @@
     }
 
     function deleteExpense(id) {
-      showConfirm('Delete Expense?', 'Remove this expense entry?', async () => {
+      const exp = state.expenses.find((x) => x.id === id);
+      if (!exp) return;
+      showConfirm('Move Expense to Trash?', 'Move this expense entry to Trash (30 days)?', async () => {
+        moveToTrash('expense', exp, `${exp.category} — ${formatINR(exp.amount)} (${exp.date})`);
         state.expenses = state.expenses.filter((x) => x.id !== id);
         await persistState(true);
         renderReports();
-        showToast('Expense deleted', 'info');
+        showToast('Expense moved to Trash', 'info');
       });
     }
 
@@ -3511,6 +4187,131 @@
       showToast(`Carried forward closing from ${yDate}`, 'info');
     }
 
+    function shareDailySummaryWA() {
+      const date = document.getElementById('rojmel-date').value || todayISO();
+      const r = computeRojmel(date);
+      const s = state.settings;
+      const totSales = r.salesCash + r.salesUpi + r.dSales.filter((x) => x.paymentMode === 'Credit').reduce((a, b) => a + Number(b.grandTotal || 0), 0);
+      const totRet = r.retCash + r.retUpi;
+      const totExp = r.expCash + r.expUpi;
+      const sCogs = r.dSales.reduce((a, b) => a + Number(b.totalCost || 0), 0);
+      const rCogs = r.dRet.reduce((a, ret) => a + ret.items.reduce((is, i) => is + (Number(i.costPrice || 0) * i.qty), 0), 0);
+      const netProfit = (totSales - totRet) - Math.max(0, sCogs - rCogs) - totExp;
+
+      const lines = [
+        `*${s.shopName} — Daily Cashbook Summary*`,
+        `Date: ${date}`,
+        ``,
+        `Total Sales: *${formatINR(totSales)}*`,
+        `• Cash Sales: ${formatINR(r.salesCash)}`,
+        `• UPI Sales: ${formatINR(r.salesUpi)}`,
+        totRet > 0 ? `Returns: -${formatINR(totRet)}` : null,
+        totExp > 0 ? `Expenses: -${formatINR(totExp)}` : null,
+        (r.supCash + r.supUpi) > 0 ? `Supplier Payments: -${formatINR(r.supCash + r.supUpi)}` : null,
+        ``,
+        `*Closing Cash Box: ${formatINR(r.closeCash)}*`,
+        `*Closing UPI: ${formatINR(r.closeUpi)}*`,
+        `Est. Net Profit: *${formatINR(netProfit)}*`
+      ].filter((x) => x !== null);
+      openWhatsAppUrl('', lines.join('\n'));
+    }
+
+    // =========================================================================
+    // 13B. MODULE 7B: 30-DAY TRASH / RECYCLE BIN
+    // =========================================================================
+    const TRASH_DAYS = 30;
+
+    function moveToTrash(kind, payload, label) {
+      if (!Array.isArray(state.trash)) state.trash = [];
+      state.trash.push({
+        trashId: Date.now() + Math.floor(Math.random() * 10000),
+        kind,
+        label,
+        deletedAt: new Date().toISOString(),
+        payload
+      });
+    }
+
+    async function purgeExpiredTrash() {
+      if (!Array.isArray(state.trash) || !state.trash.length) return;
+      const cutoff = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
+      const before = state.trash.length;
+      state.trash = state.trash.filter((t) => new Date(t.deletedAt).getTime() >= cutoff);
+      if (state.trash.length !== before) {
+        await persistState(false);
+      }
+    }
+
+    function renderTrash() {
+      const tbody = document.getElementById('trash-tbody');
+      const items = [...(state.trash || [])].sort((a, b) => new Date(b.deletedAt) - new Date(a.deletedAt));
+      if (!items.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Trash is empty. Deleted items stay here for 30 days.</td></tr>`;
+        return;
+      }
+
+      const kindLabels = { invoice: 'Invoice', product: 'Product', expense: 'Expense', supplierTx: 'Supplier Entry' };
+      tbody.innerHTML = items.map((t) => {
+        const ageDays = Math.floor((Date.now() - new Date(t.deletedAt).getTime()) / (1000 * 60 * 60 * 24));
+        const left = Math.max(0, TRASH_DAYS - ageDays);
+        return `
+          <tr>
+            <td><span class="tag tag-slate">${kindLabels[t.kind] || t.kind}</span></td>
+            <td><strong>${esc(t.label)}</strong></td>
+            <td style="font-size:11px;color:var(--text-muted);">${formatDateTime(t.deletedAt)}</td>
+            <td class="text-center"><span class="tag ${left <= 5 ? 'tag-red' : 'tag-amber'}">${left} day${left === 1 ? '' : 's'} left</span></td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="btn btn-emerald" style="padding:3px 8px;font-size:11px;" onclick="restoreTrashItem(${t.trashId})">Restore</button>
+              <button type="button" class="btn btn-danger-soft" onclick="deleteTrashForever(${t.trashId})">Delete Forever</button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function restoreTrashItem(trashId) {
+      const item = (state.trash || []).find((t) => t.trashId === trashId);
+      if (!item) return;
+      const p = item.payload;
+      if (item.kind === 'invoice') {
+        state.invoices.push(p);
+        for (const line of (p.items || [])) {
+          const prod = state.products.find((x) => x.id === line.productId);
+          if (prod) prod.stock = Math.max(0, (Number(prod.stock) || 0) - Math.max(0, line.qty - Number(line.returnedQty || 0)));
+        }
+        invKpiCache.key = '';
+      } else if (item.kind === 'product') {
+        state.products.push(p);
+        invKpiCache.key = '';
+      } else if (item.kind === 'expense') {
+        state.expenses.push(p);
+      } else if (item.kind === 'supplierTx') {
+        state.supplierTxns.push(p);
+      }
+      state.trash = state.trash.filter((t) => t.trashId !== trashId);
+      await persistState(true);
+      renderTrash();
+      showToast('Restored from Trash!');
+    }
+
+    function deleteTrashForever(trashId) {
+      showConfirm('Delete Forever?', 'Permanently remove this item? This cannot be undone.', async () => {
+        state.trash = (state.trash || []).filter((t) => t.trashId !== trashId);
+        await persistState(true);
+        renderTrash();
+        showToast('Permanently deleted', 'info');
+      });
+    }
+
+    function confirmEmptyTrash() {
+      if (!state.trash || !state.trash.length) { showToast('Trash is already empty', 'info'); return; }
+      showConfirm('Empty Trash?', `Permanently delete all ${state.trash.length} items in Trash?`, async () => {
+        state.trash = [];
+        await persistState(true);
+        renderTrash();
+        showToast('Trash emptied', 'info');
+      });
+    }
+
     // =========================================================================
     // 14. MODULE 8: SETTINGS, STAMP & BACKUP
     // =========================================================================
@@ -3583,6 +4384,7 @@
               suppliers: data.suppliers || [],
               supplierTxns: data.supplierTxns || data.supplierTransactions || [],
               rojmel: data.rojmel || data.openingBalances || [],
+              trash: Array.isArray(data.trash) ? data.trash : [],
               settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) },
               meta: { lastUpdated: Date.now() }
             };
@@ -3615,7 +4417,7 @@
       showConfirm('Factory Reset?', 'Permanently delete ALL products, invoices, returns, expenses, and khata records?', async () => {
         state = {
           products: [], invoices: [], returns: [], expenses: [],
-          suppliers: [], supplierTxns: [], rojmel: [],
+          suppliers: [], supplierTxns: [], rojmel: [], trash: [],
           settings: { ...DEFAULT_SETTINGS, sampleCleared: true },
           meta: { lastUpdated: Date.now() }
         };
@@ -3633,6 +4435,7 @@
       applySidebarState();
       await openIDB();
       await loadState();
+      await purgeExpiredTrash();
 
       document.getElementById('exp-date').value = todayISO();
       document.getElementById('rojmel-date').value = todayISO();
